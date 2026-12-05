@@ -1,3 +1,4 @@
+````
 # Experiment Log
 
 This log documents the experiments for each meeting. Validation results are used to compare methods and select configurations; the held-out test set is used only for final evaluation of the selected runs. Results for every random seed are reported, rather than only their averages. Figures are stored in `evidence/`.
@@ -347,7 +348,7 @@ The five saved models trained using `m2-base` were evaluated on the held-out tes
 
 ### Conclusions
 
-Synthetic data significantly improved Egyptian Mau recall compared with the original imbalanced baseline.
+Synthetic data substantially improved mean Egyptian Mau recall compared with the original imbalanced baseline; statistical significance was not tested.
 
 The selected synthetic pool achieved a mean test recall of approximately 0.747, compared with 0.513 for the real-data baseline.
 
@@ -361,33 +362,364 @@ For this task, synthetic images appear useful, but the limited improvement over 
 
 ## Meeting 3 — Generation from training photos
 
-*To be completed after Meeting 3 experiments.*
+### Goal
 
-- **Question:** How close to the real photos should the synthetic images be?
-- **img2img strength values and IP-Adapter scale values tried:**
-- **Commands:**
-- **Contact sheets:**
-- **Results on validation:**
-- **What I see:**
-- **Best run of each mode, and its test result:**
+In this meeting we generated new Egyptian Mau images from the 15 real training photos and checked how close the synthetic images should be to the source photos.
 
-## Meeting 4 — Editing training photos
+We compared two generation modes:
 
-*To be completed after Meeting 4 experiments.*
+- **img2img** — the source photo is the starting point and part of it is replaced by noise, then reconstructed;
+- **IP-Adapter** — the source photo is used as a reference that steers generation of a new image.
 
-- **Question:** Does the classifier need new cats or new backgrounds?
-- **Background prompts and outpainting scales tried:**
-- **Commands:**
-- **Contact sheets:**
-- **Results on validation:**
-- **What I see:**
-- **Best run of each mode, and its test result:**
+The key question was whether synthetic images should stay close to the original photos or whether more diverse images are more useful for training the classifier.
+
+---
+
+### Experimental setup
+
+We kept the text prompt fixed and changed only one setting at a time.
+
+For **img2img** we tested:
+
+- strength = 0.3
+- strength = 0.5
+- strength = 0.7
+- strength = 0.9
+
+For **IP-Adapter** we tested:
+
+- scale = 0.3
+- scale = 0.5
+- scale = 0.7
+- scale = 1.0
+
+Each pool contained 110 generated images.  
+Each run was trained with 5 random seeds.
+
+---
+
+### Visual inspection
+
+The contact sheets showed a clear difference between the two modes.
+
+- **img2img** kept more of the original pose and background.
+- At **low strength**, many images were near copies of the source photos.
+- At **higher strength**, images became more diverse while still often preserving visible Egyptian Mau features.
+
+For **IP-Adapter**:
+
+- the generated cats usually kept the general coat colour and pattern,
+- but the pose and background were more often changed,
+- which produced more variety, but sometimes also weaker similarity to the source breed examples.
+
+In general, **near copies add little new information**, while images that are too different may lose important breed-specific features. The best results suggested that a fairly strong transformation in img2img was still useful.
+
+---
+
+### Validation results
+
+Average validation results over 5 seeds:
+
+| Run | Recall (Egyptian Mau) | Macro-F1 |
+|---|---:|---:|
+| m3-img2img-03 | 0.730 | 0.895 |
+| m3-img2img-05 | 0.760 | 0.901 |
+| m3-img2img-07 | 0.770 | 0.901 |
+| **m3-img2img-09** | **0.800** | **0.905** |
+| **m3-ip-03** | **0.740** | **0.899** |
+| m3-ip-05 | 0.730 | 0.899 |
+| m3-ip-07 | 0.700 | 0.894 |
+| m3-ip-10 | 0.730 | 0.898 |
+
+Best pool for **img2img**:
+- **m3-img2img-09**
+
+Best pool for **IP-Adapter**:
+- **m3-ip-03**
+
+---
+
+### Test results of the chosen runs
+
+We tested the best run of each mode on the test set.
+
+#### m3-img2img-09
+
+| Seed | Recall (Egyptian Mau) | Macro-F1 |
+|---|---:|---:|
+| 0 | 0.767 | 0.888 |
+| 1 | 0.733 | 0.891 |
+| 2 | 0.667 | 0.870 |
+| 3 | 0.733 | 0.891 |
+| 4 | 0.800 | 0.887 |
+| **Mean** | **0.740** | **0.885** |
+
+#### m3-ip-03
+
+| Seed | Recall (Egyptian Mau) | Macro-F1 |
+|---|---:|---:|
+| 0 | 0.733 | 0.883 |
+| 1 | 0.700 | 0.873 |
+| 2 | 0.733 | 0.887 |
+| 3 | 0.667 | 0.882 |
+| 4 | 0.800 | 0.887 |
+| **Mean** | **0.727** | **0.882** |
+
+---
+
+### Comparison with previous meetings
+
+| Method | Recall (Egyptian Mau) | Macro-F1 |
+|---|---:|---:|
+| M1: Real | 0.513 | 0.855 |
+| M1: Oversampling | 0.693 | 0.878 |
+| M1: Augmentation | 0.740 | 0.882 |
+| M2: Base text-to-image | 0.747 | 0.885 |
+| M3: img2img (best) | 0.740 | 0.885 |
+| M3: IP-Adapter (best) | 0.727 | 0.882 |
+
+---
+
+### Conclusions
+
+The best validation result in Meeting 3 was obtained by **img2img with strength 0.9**.  
+For IP-Adapter, the best validation result was obtained by **scale 0.3**.
+
+On the test set:
+
+- **img2img** reached **0.740 recall** and **0.885 macro-F1**,
+- **IP-Adapter** reached **0.727 recall** and **0.882 macro-F1**.
+
+This means that Meeting 3 methods were **useful**, because they clearly improved over the imbalanced real-data baseline from Meeting 1. However, they **did not beat the best result from Meeting 2 in a meaningful way**.
+
+The results suggest that:
+
+- synthetic images should not be almost exact copies,
+- but they also should not drift too far away from real Egyptian Mau examples,
+- a stronger img2img transformation can still be useful,
+- IP-Adapter gave more variety, but in this experiment it was slightly weaker than img2img.
+
+Overall, **Meeting 3 confirms that source-guided synthetic generation can work, but here it did not provide a clear practical advantage over the simpler Meeting 2 text-to-image baseline or standard augmentation from Meeting 1.**
+
+
+## Meeting 4 — Editing Training Photos
+
+### Goal
+
+The goal was to investigate whether changing the backgrounds and framing of real Egyptian Mau photographs improves classification performance.
+
+Unlike text-to-image and img2img generation, these methods preserve the original cat while modifying its surroundings.
+
+We compared two approaches:
+
+- **Inpainting:** replacing the background while preserving the original cat.
+- **Outpainting:** extending the original photograph to create a wider scene.
+
+### Experimental setup
+
+We generated four pools containing 110 images each.
+
+| Pool | Method | Settings |
+|---|---|---|
+| `m4-inpaint-one` | Inpainting | One background prompt: cat on a sofa in a living room |
+| `m4-inpaint-multi` | Inpainting | Three backgrounds: garden, living room, wooden terrace |
+| `m4-outpaint-125` | Outpainting | Scale 1.25 |
+| `m4-outpaint-175` | Outpainting | Scale 1.75 |
+
+All images were generated from the real Egyptian Mau training photographs.
+
+The inpainting generator skipped `Egyptian_Mau_165` because its segmentation annotation does not correctly identify the cat.
+
+Each classifier training run used 55 randomly selected synthetic images added to the original 505 training photographs.
+
+Each pool was evaluated using five random seeds, giving **20 classifier training runs**.
+
+### Validation results
+
+Average results across five seeds:
+
+| Pool | Egyptian Mau recall | Macro-F1 |
+|---|---:|---:|
+| `m4-inpaint-one` | 0.710 | 0.882 |
+| **`m4-inpaint-multi`** | **0.720** | 0.881 |
+| `m4-outpaint-125` | 0.670 | 0.883 |
+| **`m4-outpaint-175`** | **0.690** | **0.892** |
+
+Multiple background prompts produced slightly better recall than a single background.
+
+For outpainting, scale 1.75 achieved higher recall and Macro-F1 than scale 1.25.
+
+The best pools were selected using validation recall as the primary criterion:
+
+- **Inpainting:** `m4-inpaint-multi`
+- **Outpainting:** `m4-outpaint-175`
+
+### Validation plots
+
+![Meeting 4 recall](evidence/m4_recall.png)
+
+![Meeting 4 Macro-F1](evidence/m4_macro_f1.png)
+
+### Contact sheets
+
+The generated images and their editing masks are available in the contact sheets:
+
+- [Inpainting — one background](pools/m4-inpaint-one/contact-sheet.jpg)
+- [Inpainting — multiple backgrounds](pools/m4-inpaint-multi/contact-sheet.jpg)
+- [Outpainting — scale 1.25](pools/m4-outpaint-125/contact-sheet.jpg)
+- [Outpainting — scale 1.75](pools/m4-outpaint-175/contact-sheet.jpg)
+
+Inpainting is intended to preserve the cat while changing its background. Outpainting extends the framing around the original photograph.
+
+Potential issues include unrealistic backgrounds, artifacts near the fur boundary, repeated background patterns, and artificial framing.
+
+The experiment also considers whether identical backgrounds might become shortcuts for the classifier. The validation results alone do not establish whether such shortcuts were learned.
+
+### Test results
+
+The selected models were evaluated on the independent test dataset.
+
+| Seed | Inpaint-multi recall | Inpaint-multi Macro-F1 | Outpaint-175 recall | Outpaint-175 Macro-F1 |
+|---|---:|---:|---:|---:|
+| 0 | 0.767 | 0.879 | 0.633 | 0.861 |
+| 1 | 0.733 | 0.869 | 0.533 | 0.858 |
+| 2 | 0.667 | 0.881 | 0.600 | 0.872 |
+| 3 | 0.733 | 0.887 | 0.600 | 0.864 |
+| 4 | 0.767 | 0.871 | 0.667 | 0.878 |
+| **Mean** | **0.733** | **0.877** | **0.607** | **0.867** |
+
+### Comparison with previous meetings
+
+| Method | Mean test recall | Mean test Macro-F1 |
+|---|---:|---:|
+| M1 — Original data | 0.513 | 0.855 |
+| M1 — Oversampling | 0.693 | 0.878 |
+| M1 — Augmentation | 0.740 | 0.882 |
+| M2 — Text-to-image | **0.747** | **0.886** |
+| M3 — img2img | 0.740 | 0.885 |
+| M3 — IP-Adapter | 0.727 | 0.883 |
+| M4 — Inpainting | 0.733 | 0.877 |
+| M4 — Outpainting | 0.607 | 0.866 |
+
+### Meeting 4 conclusions
+
+Changing the background or extending the frame did not outperform the strongest earlier methods. Multiple-background inpainting achieved a mean test recall of **0.733**, close to ordinary augmentation (**0.740**), whereas outpainting achieved only **0.607**.
+
+The lower outpainting result suggests that adding more surrounding scenery did not supply the kind of variation the classifier needed in this experiment. Inpainting was more competitive, but there is no clear evidence that background replacement was better than creating new cat images or using conventional augmentation. These observations refer to this dataset and the tested configurations; they do not prove that the same ranking applies elsewhere.
 
 ## Final comparison
 
-*To be completed once Meetings 1–4 are finished.*
+### Runs chosen in Meetings 1–4
 
-- **Runs chosen in Meetings 1–4:**
-- **Results:** (table and plot of their `test-results.json` files)
-- **Did the validation ranking hold on the test photos?**
-- **Recommendation:** Use, revise, or reject synthetic data for this task.
+The final comparison includes the best or required test runs from each meeting:
+
+- **Meeting 1**
+  - `m1-real`
+  - `m1-oversample`
+  - `m1-augment`
+- **Meeting 2**
+  - `m2-base`
+- **Meeting 3**
+  - `m3-img2img-09`
+  - `m3-ip-03`
+- **Meeting 4**
+  - `m4-inpaint-multi`
+  - `m4-outpaint-175`
+
+### Results
+
+The table below summarizes the mean test results across five seeds.
+
+| Method | Mean Egyptian Mau recall | Recall spread (std) | Mean Macro-F1 | Δ recall vs oversampling | Δ recall vs augmentation |
+|---|---:|---:|---:|---:|---:|
+| Real | 0.513 | 0.069 | 0.855 | -0.180 | -0.227 |
+| Oversampling | 0.693 | 0.028 | 0.878 | 0.000 | -0.047 |
+| Augmentation | 0.740 | 0.015 | 0.882 | +0.047 | 0.000 |
+| Text-to-image | 0.747 | 0.051 | 0.886 | +0.054 | +0.007 |
+| Img2Img | 0.740 | 0.049 | 0.885 | +0.047 | 0.000 |
+| IP-Adapter | 0.727 | 0.049 | 0.883 | +0.034 | -0.013 |
+| Inpainting | 0.733 | 0.041 | 0.877 | +0.040 | -0.007 |
+| Outpainting | 0.607 | 0.049 | 0.866 | -0.086 | -0.133 |
+
+### Final plots
+
+#### Egyptian Mau recall — test comparison
+![Meeting 5 Recall](evidence/m5_recall.png)
+
+#### Macro-F1 — test comparison
+![Meeting 5 Macro-F1](evidence/m5_macro_f1.png)
+
+### Did the validation ranking hold on the test photos?
+
+The general picture from validation mostly carried over to the test set.
+
+The strongest methods on validation remained competitive on test, and the weakest method, outpainting, also remained clearly weak on test. The best test result was obtained by the **text-to-image** method from Meeting 2 (`m2-base`), which reached a mean Egyptian Mau recall of **0.747** and a mean Macro-F1 of **0.886**.
+
+However, the differences among the strongest methods were small. In particular:
+
+- **augmentation** reached **0.740** recall,
+- **text-to-image** reached **0.747** recall,
+- **img2img** reached **0.740** recall,
+- **inpainting** reached **0.733** recall.
+
+Because these differences are small compared with the seed-to-seed spread, the test set does not provide strong evidence that one of these top methods is clearly better than the others.
+
+### Interpretation
+
+The results show that adding synthetic Egyptian Mau images can help compared with the original imbalanced training set.
+
+Compared with the plain real-data baseline:
+
+- **text-to-image** improved recall from **0.513** to **0.747**,
+- **img2img** improved it to **0.740**,
+- **IP-Adapter** improved it to **0.727**,
+- **inpainting** improved it to **0.733**.
+
+However, the key comparison is not against the weak imbalanced baseline, but against the simpler classical methods from Meeting 1.
+
+In that comparison, most synthetic methods improved upon oversampling, but **outpainting performed worse**. None demonstrated a clear advantage over augmentation: text-to-image was marginally better, img2img was equal in mean recall, and the other synthetic methods were worse. The best synthetic method, **text-to-image**, improved recall over augmentation by only **0.007**. This is a very small difference in practical terms.
+
+### What seems to matter?
+
+From the earlier meetings and the final comparison, several patterns emerge:
+
+- **Meeting 2:** generation settings mattered, but moderate settings worked best. Very high guidance did not help.
+- **Meeting 3:** images generated from real training photos were useful, especially img2img at high strength, but they did not clearly beat the best text-to-image pool.
+- **Meeting 4:** changing only the background was not enough to produce a clear improvement. Inpainting was acceptable, but outpainting performed poorly.
+
+This suggests that the classifier benefits mainly from **additional plausible cat examples**, not simply from new framing or backgrounds.
+
+### Cost and practical trade-offs
+
+Oversampling and ordinary augmentation are simple and cheap.
+
+Synthetic methods required:
+
+- generating whole image pools,
+- storing manifests and contact sheets,
+- visually checking failures,
+- training extra runs for each pool.
+
+So although synthetic data can work, it comes with a higher computational and organizational cost. Exact GPU-time comparisons and the percentage of visually unsuccessful generations are not quantified here; the contact-sheet observations are qualitative and should not be reported as a measured failure rate.
+
+### Recommendation
+
+**Recommendation: revise, not fully adopt.**
+
+Synthetic data is **promising** for this task, because several synthetic methods performed competitively and improved over the imbalanced baseline. However, in this project it did **not** show a clear practical advantage over standard augmentation.
+
+The best synthetic method, **text-to-image**, achieved the highest mean recall, but the gain over augmentation was very small. Because of that, the current evidence does not justify replacing the simpler real-data methods.
+
+A reasonable conclusion is:
+
+- **use augmentation as the main baseline solution,**
+- **treat synthetic data as an optional extension,**
+- **revise the generation strategy further if we want to prove a clear advantage.**
+
+### Final answer to the course question
+
+For this task, synthetic Egyptian Mau images can improve recognition compared with the original imbalanced dataset, but they do **not clearly outperform** the best classical real-data baseline.
+
+Therefore, synthetic data should currently be treated as a **promising but not yet necessary** method for this classification problem.
+
+````

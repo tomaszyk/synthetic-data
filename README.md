@@ -1,4 +1,3 @@
-
 # Laboratory 1 - Can a model learn to recognize less frequently represented cat breeds more accurately?
 
 ## 1. What is this project about?
@@ -320,4 +319,359 @@ The table below presents the average validation results across five training run
 | `m2-guidance15` | 73.0% | 0.895 |
 | `m2-steps10` | 79.0% | 0.903 |
 
-The best results were obtained using
+The best validation results were obtained with the baseline generation settings: guidance 7.5 and 30 denoising steps. This configuration reached **80.0% Egyptian Mau recall** and **0.910 macro-F1** on validation. Neither stronger nor weaker guidance improved upon these results.
+
+We selected `m2-base` using the validation results and evaluated it on the independent test set. Its mean test scores across five seeds were **74.7% Egyptian Mau recall** and approximately **0.886 macro-F1**.
+
+This was substantially better than training on the imbalanced real-data baseline (51.3% test recall), but only slightly better than ordinary augmentation (74.0%). Therefore, synthetic text-to-image data was useful, but its practical advantage over inexpensive conventional augmentation remained uncertain.
+
+The full experimental settings, per-seed results and generated-image evidence are documented in **[EXPERIMENTS.md](EXPERIMENTS.md)**.
+
+## Laboratory 3 — Can generating images from real training photos improve cat breed recognition?
+
+### 1. Why did we conduct another experiment?
+
+In Laboratory 2, we used Stable Diffusion to generate synthetic Egyptian Mau photographs based only on a text description.
+
+The results showed that synthetic images could improve recognition of the underrepresented breed. However, the improvement over conventional data augmentation was very small.
+
+This time, we decided to investigate a different approach.
+
+Instead of generating images using only a text description, we also provided the generator with **real photographs of Egyptian Mau cats**.
+
+We wanted to answer an important question:
+
+**How similar should synthetic images be to the original photographs to provide useful information for training a classifier?**
+
+Images that are almost identical to the originals may add little new information. On the other hand, images that differ too much may no longer represent the Egyptian Mau breed correctly.
+
+Our goal was to find a useful balance between similarity and variety.
+
+### 2. How can we generate images from existing photographs?
+
+We compared two methods available in Stable Diffusion: **image-to-image (img2img)** and **IP-Adapter**.
+
+#### Image-to-image (img2img)
+
+In this method, the generator starts with an existing photograph.
+
+Noise is added to the image, and Stable Diffusion then uses its denoising process to create a modified version.
+
+The main parameter is **strength**, which controls how strongly the original image is changed.
+
+- **Low strength** — the generated image remains very similar to the original photograph.
+- **High strength** — more of the original information is replaced, allowing the model to create a substantially different image.
+
+For example, with low strength, the generated photograph may preserve the original cat's pose, appearance, and background.
+
+With higher strength, the generator has more freedom to change these elements.
+
+#### IP-Adapter
+
+IP-Adapter uses the original photograph differently.
+
+Instead of starting the generation process directly from that photograph, it uses the image as an additional reference.
+
+The model generates a new image while taking information from both the text description and the reference photograph.
+
+The main parameter is **IP-Adapter scale**.
+
+- **Low scale** — the original photograph has less influence on generation.
+- **High scale** — the generated image is more strongly guided by the reference photograph.
+
+This method can preserve some visual characteristics of the original cat while allowing the model to generate a different composition.
+
+The important difference is that **img2img modifies an existing image, while IP-Adapter uses an existing image to guide the creation of a new one**.
+
+### 3. How did we prepare the experiment?
+
+We used the same **15 real Egyptian Mau training photographs** as in the previous laboratories.
+
+Only training photographs were used as sources for generation. We did not use validation or test photographs, because that would compromise the independence of the evaluation.
+
+Both methods used the same text prompt:
+
+> A realistic photograph of an Egyptian Mau cat, silver spotted coat, green eyes, short hair, natural lighting
+
+We generated eight pools, each containing **110 synthetic images**.
+
+For img2img, we tested four strength values:
+
+| Pool | Strength |
+|---|---:|
+| `m3-img2img-03` | 0.3 |
+| `m3-img2img-05` | 0.5 |
+| `m3-img2img-07` | 0.7 |
+| `m3-img2img-09` | 0.9 |
+
+For IP-Adapter, we tested four scale values:
+
+| Pool | IP-Adapter scale |
+|---|---:|
+| `m3-ip-03` | 0.3 |
+| `m3-ip-05` | 0.5 |
+| `m3-ip-07` | 0.7 |
+| `m3-ip-10` | 1.0 |
+
+The generator used the 15 source photographs in turn, ensuring that each photograph was used approximately equally often.
+
+The corresponding images from different pools started from the same source photograph and random seed, making the effects of parameter changes easier to compare.
+
+In total, we generated **880 synthetic images**.
+
+### 4. How did we use the generated images?
+
+We followed the same classification procedure as in Laboratory 2.
+
+For each training run, we randomly selected 55 synthetic images from the corresponding pool and added them to the original 505 training photographs.
+
+This produced 560 training examples, including 70 Egyptian Mau examples: 15 real photographs and 55 synthetic images.
+
+We continued using the pretrained EfficientNet-B0 classifier.
+
+Each of the eight pools was evaluated using five random seeds.
+
+In total, we performed **40 classifier training runs**.
+
+As before, we evaluated performance using Egyptian Mau recall and Macro-F1.
+
+We used real photographs for validation and testing to measure how well the classifier recognizes actual cats, rather than only synthetic images.
+
+### 5. What results did we obtain?
+
+The table below presents the average validation results across five training runs for each configuration.
+
+| Pool | Egyptian Mau recall | Macro-F1 |
+|---|---:|---:|
+| `m3-img2img-03` | 73.0% | 0.895 |
+| `m3-img2img-05` | 76.0% | 0.901 |
+| `m3-img2img-07` | 77.0% | 0.901 |
+| **`m3-img2img-09`** | **80.0%** | **0.905** |
+| **`m3-ip-03`** | **74.0%** | **0.899** |
+| `m3-ip-05` | 73.0% | 0.899 |
+| `m3-ip-07` | 70.0% | 0.894 |
+| `m3-ip-10` | 73.0% | 0.898 |
+
+The two methods behaved differently.
+
+**For img2img**, increasing strength generally improved Egyptian Mau recall. The highest value, 0.9, produced the best average recall of 80.0%.
+
+This suggests that substantial modifications of the original training photographs were useful for the classifier in our experiment.
+
+**For IP-Adapter**, the best average recall was obtained with the lowest tested scale, 0.3.
+
+Increasing the influence of the reference photograph did not improve classification performance.
+
+Based on the validation results, we selected:
+
+- **`m3-img2img-09`** — the best img2img configuration.
+- **`m3-ip-03`** — the best IP-Adapter configuration.
+
+These two configurations were then evaluated on the independent test dataset.
+
+### 6. Did the selected methods improve recognition?
+
+The table below compares the final test results with those obtained in Laboratories 1 and 2.
+
+All values are averages across five training runs.
+
+| Method | Egyptian Mau recall | Macro-F1 |
+|---|---:|---:|
+| Original imbalanced dataset | 51.3% | 0.855 |
+| Oversampling | 69.3% | 0.878 |
+| Data augmentation | 74.0% | 0.882 |
+| Laboratory 2 — text-to-image | **74.7%** | **0.885** |
+| Laboratory 3 — img2img (strength 0.9) | 74.0% | 0.885 |
+| Laboratory 3 — IP-Adapter (scale 0.3) | 72.7% | 0.882 |
+
+Both methods improved Egyptian Mau recognition compared with the original imbalanced dataset.
+
+The best img2img configuration achieved 74.0% recall, while IP-Adapter achieved 72.7%.
+
+However, neither method improved upon the 74.7% recall obtained in Laboratory 2.
+
+The img2img result was comparable to conventional data augmentation, while IP-Adapter performed slightly worse in terms of Egyptian Mau recall.
+
+This means that providing real reference photographs to the generator did not produce a clear advantage over text-to-image generation in our experiment.
+
+### 7. What do the results tell us about image similarity?
+
+The main purpose of this laboratory was to investigate how strongly generated images should resemble their source photographs.
+
+Our img2img results showed that higher strength values produced better validation recall within the tested range.
+
+At strength 0.9, the generator makes substantial changes to the original image. The classifier achieved better validation results than with lower strength values, which suggests that greater variation may be helpful.
+
+For IP-Adapter, the lowest tested scale produced the best recall. This suggests that strongly guiding the generator using the original photograph was not necessary to obtain useful synthetic training data.
+
+However, numerical results alone cannot tell us whether individual generated images preserve the correct characteristics of Egyptian Mau.
+
+A useful synthetic photograph should introduce variation while still representing the intended breed accurately.
+
+A nearly identical copy of a training photograph may contribute little new information. Conversely, an image that looks realistic but represents the wrong breed may introduce misleading information.
+
+The generated contact sheets can be used to examine these differences, compare images with their source photographs, and identify possible generation errors.
+
+### 8. What did we learn from the experiment?
+
+The experiment showed that generating images from real training photographs can improve recognition of an underrepresented breed compared with using the original imbalanced dataset alone.
+
+For img2img, the strongest tested modification produced the best validation results.
+
+For IP-Adapter, the weakest tested influence of the reference photograph performed best in terms of recall.
+
+These observations suggest that greater independence from the source photographs can be beneficial, although they do not prove that more variation will always produce better results.
+
+Despite using real photographs as additional guidance, neither method achieved a clear improvement over the best text-to-image configuration from Laboratory 2.
+
+**Main conclusion:** Generating synthetic images from real training photographs can provide useful additional training examples. However, the similarity between synthetic images and their sources must be considered carefully. In our experiment, stronger img2img modifications were more effective than near-copy transformations, while weaker IP-Adapter guidance produced the best results for that method. Neither approach demonstrated a meaningful practical advantage over the simpler methods tested previously.
+
+Detailed settings, validation results, test results, contact sheets, and plots are available in **[EXPERIMENTS.md](EXPERIMENTS.md)**.
+
+## Laboratory 4 — Can changing the background improve cat breed recognition?
+
+### 1. Why did we conduct this experiment?
+
+In Laboratories 2 and 3, we generated new photographs of Egyptian Mau cats using Stable Diffusion.
+
+Although the generated images improved recognition compared with the original imbalanced dataset, they introduced a potential problem: **the generator could change the appearance of the cat itself**.
+
+For example, a generated cat might have an incorrect coat pattern, unnatural anatomy, or features characteristic of another breed.
+
+In Laboratory 4, we investigated a different approach.
+
+Instead of generating new cats, we wanted to **keep the original cat and change only its surroundings**.
+
+Our main research question was:
+
+**Can changing the background or framing of real cat photographs improve classification performance as much as generating entirely new cats?**
+
+### 2. How can we change a photograph without changing the cat?
+
+We used two image-editing techniques available in Stable Diffusion: **inpainting** and **outpainting**.
+
+#### Inpainting — replacing the background
+
+Inpainting allows a selected area of a photograph to be modified while preserving the remaining pixels.
+
+In our experiment, we wanted to preserve the original Egyptian Mau cat and replace only its background.
+
+To achieve this, we used a **segmentation mask**.
+
+A segmentation mask identifies which parts of an image belong to the cat and which parts belong to the background.
+
+The model can then generate a new background without intentionally changing the pixels of the cat.
+
+For example, a cat originally photographed outdoors can appear in a living room or garden while retaining its original appearance.
+
+This approach allows us to introduce new training conditions without generating a potentially incorrect representation of the breed.
+
+The masks came from the annotations included in the Oxford-IIIT Pet dataset.
+
+One training photograph, `Egyptian_Mau_165`, had an incorrect annotation that did not identify the cat. The generator therefore skipped this photograph during inpainting.
+
+#### Outpainting — extending the photograph
+
+Outpainting works differently.
+
+Instead of replacing an existing background, it **extends the image beyond its original boundaries**.
+
+The original photograph is reduced in size and placed in the center of a larger canvas. Stable Diffusion then generates the missing surroundings.
+
+The result is a photograph with a wider field of view.
+
+For example, a close-up photograph of a cat can become a wider scene showing more of the room or garden around it.
+
+The main parameter is **outpaint scale**, which determines how much the original photograph is reduced relative to the final image.
+
+A larger scale creates more space around the original photograph, requiring the model to generate a larger surrounding area. This increases the variety of backgrounds and framing while reducing the relative size of the original cat in the final image.
+
+### 3. How did we prepare the experiment?
+
+We used the same **15 real Egyptian Mau training photographs** as in previous laboratories. No validation or test photographs were used to generate training images.
+
+We generated four pools of **110 synthetic images each**, changing how the surrounding scene was produced:
+
+| Pool | Technique | Setting |
+|---|---|---|
+| `m4-inpaint-one` | Inpainting | One background description |
+| `m4-inpaint-multi` | Inpainting | Multiple background descriptions |
+| `m4-outpaint-125` | Outpainting | Scale 1.25 |
+| `m4-outpaint-175` | Outpainting | Scale 1.75 |
+
+For inpainting, the background was identified using segmentation masks from the dataset. One photograph (`Egyptian_Mau_165`) was excluded because its mask was incorrect; the remaining 14 training photographs were used as sources. For outpainting, the original training photos were extended with generated surroundings.
+
+As before, we randomly selected **55 synthetic images** from each pool for an individual classifier run and combined them with the original 505 training photographs. This gave 560 training examples, with 70 examples assigned to Egyptian Mau (15 real and 55 synthetic).
+
+We trained the same pretrained EfficientNet-B0 classifier for eight epochs with batch size 64. Each pool was evaluated using five random seeds (0–4), giving **20 classifier training runs** in total. We selected settings using validation results and evaluated the chosen configurations on the separate test set.
+
+### 4. What results did we obtain?
+
+The following table shows **mean validation scores across five seeds**:
+
+| Pool | Egyptian Mau recall | Macro-F1 |
+|---|---:|---:|
+| `m4-inpaint-one` | 0.710 | 0.882 |
+| **`m4-inpaint-multi`** | **0.720** | 0.881 |
+| `m4-outpaint-125` | 0.670 | 0.883 |
+| **`m4-outpaint-175`** | **0.690** | **0.892** |
+
+Multiple backgrounds improved the inpainting recall slightly compared with a single background, while outpainting with scale 1.75 outperformed scale 1.25 on both metrics. Based on validation recall, we selected `m4-inpaint-multi` and `m4-outpaint-175` for testing.
+
+The **independent test results**, again averaged across five seeds, were:
+
+| Method | Egyptian Mau recall | Macro-F1 |
+|---|---:|---:|
+| Inpainting — multiple backgrounds | **0.733** | **0.877** |
+| Outpainting — scale 1.75 | 0.607 | 0.866 |
+| Classical augmentation (reference) | 0.740 | 0.882 |
+| Text-to-image (reference) | 0.747 | 0.886 |
+
+Inpainting produced results close to augmentation and text-to-image, although it did not outperform them. Outpainting was noticeably weaker, even though its validation result was more promising.
+
+Validation comparison charts:
+
+![Meeting 4 Egyptian Mau recall](evidence/m4_recall.png)
+
+![Meeting 4 Macro-F1](evidence/m4_macro_f1.png)
+
+### 5. What did we learn?
+
+Changing backgrounds can add diversity to the training set, but **changing the surroundings alone did not establish a clear advantage** over generating new cat images or using conventional augmentation.
+
+Inpainting was competitive, suggesting that preserving the original cat while varying its context can be useful. In contrast, outpainting performed poorly in this experiment. One possible explanation is that making the original cat smaller within the frame reduces the visibility of the breed-specific features; this is a hypothesis, not a result demonstrated directly by our measurements.
+
+**Main conclusion:** Inpainting is a viable synthetic-data strategy for this task, but outpainting was not effective with the settings tested. The best results remain close to the standard augmentation baseline. Detailed records, generation examples, and per-seed results are available in **[EXPERIMENTS.md](EXPERIMENTS.md)**.
+
+## Meeting 5 — Final Comparison
+
+The final evaluation compares eight training strategies on the same held-out test set. Each strategy was evaluated across five random seeds using Egyptian Mau recall and macro-F1.
+
+| Method | Mean Recall | Mean Macro-F1 |
+|---|---:|---:|
+| Real data only | 0.513 | 0.855 |
+| Oversampling | 0.693 | 0.878 |
+| Augmentation | 0.740 | 0.882 |
+| Text-to-Image | **0.747** | **0.886** |
+| Image-to-Image | 0.740 | 0.885 |
+| IP-Adapter | 0.727 | 0.883 |
+| Inpainting | 0.733 | 0.877 |
+| Outpainting | 0.607 | 0.866 |
+
+### Final Results
+
+![Final test recall comparison](evidence/m5_recall.png)
+
+![Final test macro-F1 comparison](evidence/m5_macro_f1.png)
+
+### Conclusion
+
+Text-to-Image achieved the highest mean Egyptian Mau recall (0.747), but its improvement over standard augmentation (0.740) was only 0.007.
+
+Augmentation was also more stable across random seeds, with a recall standard deviation of 0.015 compared with 0.051 for Text-to-Image.
+
+Synthetic images improved recognition compared with the original imbalanced dataset, but did not demonstrate a clear practical advantage over standard augmentation.
+
+**Final recommendation:** Use conventional augmentation as the preferred approach for this task. Synthetic generation remains a promising option, but its additional computational cost is not justified by the small observed improvement.
+
+Detailed experiments and analysis are available in [EXPERIMENTS.md](EXPERIMENTS.md).
